@@ -12,6 +12,9 @@ Decisions and status: `PLAN.md`. Stages × Thumbtack table: `../operator/dev/REQ
   it is git-ignored), and the stage's scripts.
 - `install-tools.sh` (Node 22 + AWS CLI, then `setup.sh`), `setup.sh` (venv, SST, arm64 emulation),
   `test.sh` (unit tests).
+- `link-secrets.sh` — once per laptop: symlinks `.env` and `stages/develop/.env` to their encrypted copies
+  in runlife (`~/runlife/claude-config/handyman/secrets/`). Unlock runlife first — see
+  `~/runlife/claude-config/git-crypt/README.md`.
 
 ## Scripts
 | Stage | Scripts |
@@ -35,13 +38,29 @@ Decisions and status: `PLAN.md`. Stages × Thumbtack table: `../operator/dev/REQ
 - Server: EC2 t4g in the default VPC (us-east-1a), public IP for outbound only; inbound only from
   API Gateway's VPC Link on port 8000. No SSH.
 
+## Secrets
+Real secrets are not in this repo. They live git-crypt encrypted in runlife
+(`~/runlife/claude-config/handyman/secrets/operator-deploy/`), and the files here are git-ignored symlinks to them.
+Full scheme and key handling: `~/runlife/claude-config/git-crypt/README.md`.
+
+| File here | What |
+|---|---|
+| `.env` | AWS profile, Cloudflare token + account ID |
+| `stages/develop/.env` | develop stage secrets (→ SSM on deploy) |
+
+- **New laptop:** pull runlife, `cd ~/runlife && git-crypt unlock ~/runlife-git-crypt.key`, then `./link-secrets.sh`.
+- **Edit a secret:** edit the file here as usual (it's a symlink), then `/sync-runlife` in runlife to push it.
+- **Add a secret:** create the file, make sure `.gitignore` covers it, add a line to `./link-secrets.sh`, run it
+  (moves the file into runlife and leaves a symlink), then `/sync-runlife`.
+- **Locked runlife** (no key yet): the files are binary junk and `./link-secrets.sh` refuses to run.
+
 ## First run
 1. `./install-tools.sh` (or `./setup.sh` if Node 20+ and AWS CLI are already there). Needs Docker,
    python3 and `../operator/.venv`.
 2. `aws login --profile handyagent`. Deploy uses profile `handyagent-tools` (`~/.aws/config`:
    `credential_process = aws configure export-credentials --profile handyagent --format process`),
    because SST can't read `aws login` sessions.
-3. Fill `.env` (`AWS_PROFILE=handyagent-tools`, Cloudflare token + account ID) and
+3. Secrets: run `./link-secrets.sh` (see Secrets). Without them, fill `.env` (`AWS_PROFILE=handyagent-tools`, Cloudflare token + account ID) and
    `stages/<stage>/stage.yaml` `env`.
 4. Copy `stages/<stage>/.env.example` to `.env` and fill the secrets.
 5. No Cloudflare record with the stage's domain name may exist before its first init.
